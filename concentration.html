@@ -381,6 +381,38 @@
         .three-col { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
         .divider { height: 1px; background: var(--border); margin: 2px 0; }
 
+        /* ── Nudge buttons ────────────────────────────────────── */
+        .nudge-btn {
+            background: var(--surface2);
+            border: 1px solid var(--border2);
+            color: var(--text);
+            border-radius: 4px;
+            padding: 4px 9px;
+            font-size: 13px;
+            width: 32px;
+            line-height: 1;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+        .nudge-btn:hover { background: var(--border2); }
+        .offset-row {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .offset-display {
+            min-width: 40px;
+            text-align: center;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--accent-dim);
+            background: var(--surface2);
+            border: 1px solid var(--border2);
+            border-radius: 4px;
+            padding: 3px 6px;
+            font-variant-numeric: tabular-nums;
+        }
+
         /* ── Bold toggles ─────────────────────────────────────── */
         .bold-toggle-row {
             display: flex;
@@ -739,6 +771,16 @@
                             <input type="checkbox" id="cfgTitleInsideMargin"> Keep Title Inside Margin
                         </label>
                     </div>
+                    <div class="form-group">
+                        <label style="margin-bottom:5px;">Title Vertical Position</label>
+                        <div class="offset-row">
+                            <button type="button" class="nudge-btn" onclick="nudgeConfigOffset('cfgTitleYOffset', -2, 'px', -80, 80)" title="Move title down">↓</button>
+                            <span class="offset-display" id="cfgTitleYOffsetVal">0px</span>
+                            <button type="button" class="nudge-btn" onclick="nudgeConfigOffset('cfgTitleYOffset', 2, 'px', -80, 80)" title="Move title up">↑</button>
+                            <input type="hidden" id="cfgTitleYOffset" value="0">
+                            <span style="font-size:10px;color:var(--text-faint);margin-left:4px;">up / down</span>
+                        </div>
+                    </div>
 
                     <div class="divider"></div>
 
@@ -757,6 +799,16 @@
                             </label>
                         </div>
                     </div>
+                    <div class="form-group">
+                        <label>X-Axis Position</label>
+                        <div class="offset-row">
+                            <button type="button" class="nudge-btn" onclick="nudgeConfigOffset('cfgXLabelXOffset', -2, '%', -50, 50)" title="Move X-axis label left">←</button>
+                            <span class="offset-display" id="cfgXLabelXOffsetVal">0%</span>
+                            <button type="button" class="nudge-btn" onclick="nudgeConfigOffset('cfgXLabelXOffset', 2, '%', -50, 50)" title="Move X-axis label right">→</button>
+                            <input type="hidden" id="cfgXLabelXOffset" value="0">
+                            <span style="font-size:10px;color:var(--text-faint);margin-left:4px;">left / right</span>
+                        </div>
+                    </div>
 
                     <div class="divider"></div>
 
@@ -773,6 +825,16 @@
                             <label class="toggle-label">
                                 <input type="checkbox" id="cfgYBold" checked> Bold Y-Label
                             </label>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Y-Axis Position</label>
+                        <div class="offset-row">
+                            <button type="button" class="nudge-btn" onclick="nudgeConfigOffset('cfgYLabelXOffset', -2, 'px', -60, 40)" title="Move Y-axis label left">←</button>
+                            <span class="offset-display" id="cfgYLabelXOffsetVal">0px</span>
+                            <button type="button" class="nudge-btn" onclick="nudgeConfigOffset('cfgYLabelXOffset', 2, 'px', -60, 40)" title="Move Y-axis label right">→</button>
+                            <input type="hidden" id="cfgYLabelXOffset" value="0">
+                            <span style="font-size:10px;color:var(--text-faint);margin-left:4px;">left / right</span>
                         </div>
                     </div>
 
@@ -1834,19 +1896,33 @@ function buildPlotlyTraces() {
     return traces;
 }
 
+function nudgeConfigOffset(id, delta, unit, minVal, maxVal) {
+    const el  = document.getElementById(id);
+    const lbl = document.getElementById(id + 'Val');
+    if (!el || !lbl) return;
+    const v = Math.min(maxVal, Math.max(minVal, parseInt(el.value || 0) + delta));
+    el.value = v;
+    lbl.textContent = (v > 0 ? '+' : '') + v + unit;
+    if (state.hasData) renderPlot();
+}
+
 function buildPlotlyLayout() {
     const titleText = document.getElementById('cfgTitle').value.trim();
     const titleSize = parseFloat(document.getElementById('cfgTitleSize').value) || 22;
     const titleBold = document.getElementById('cfgTitleBold').checked;
     const titleInsideMargin = document.getElementById('cfgTitleInsideMargin') ? document.getElementById('cfgTitleInsideMargin').checked : false;
+    const titleYOffset = parseInt(document.getElementById('cfgTitleYOffset')?.value || 0);
 
     const xLabel = document.getElementById('cfgXLabel').value.trim();
     const xLabelSize = parseFloat(document.getElementById('cfgXLabelSize').value) || 18;
     const xBold = document.getElementById('cfgXBold').checked;
+    const xLabelXOffset = parseInt(document.getElementById('cfgXLabelXOffset')?.value || 0);
 
     const yLabel = document.getElementById('cfgYLabel').value.trim();
     const yLabelSize = parseFloat(document.getElementById('cfgYLabelSize').value) || 18;
     const yBold = document.getElementById('cfgYBold').checked;
+    const yLabelXOffset = parseInt(document.getElementById('cfgYLabelXOffset')?.value || 0);
+    const baseYStandoff = 14;
 
     const fontFamily = document.getElementById('cfgFontFamily').value;
 
@@ -1883,7 +1959,7 @@ function buildPlotlyLayout() {
     // X Axis Setup
     const xaxis = {
         title: {
-            text: formattedXLabel,
+            text: (xLabel && xLabelXOffset === 0) ? formattedXLabel : (xLabel ? ' ' : ''),
             font: { family: fontFamily, size: xLabelSize, color: '#000000' },
             standoff: 14
         },
@@ -1914,9 +1990,9 @@ function buildPlotlyLayout() {
     // Y Axis Setup
     const yaxis = {
         title: {
-            text: formattedYLabel,
+            text: (yLabel && yLabelXOffset <= baseYStandoff) ? formattedYLabel : (yLabel ? ' ' : ''),
             font: { family: fontFamily, size: yLabelSize, color: '#000000' },
-            standoff: 14
+            standoff: Math.max(0, baseYStandoff - yLabelXOffset)
         },
         ticks: tickDirection,
         ticklen: tickLength,
@@ -1943,6 +2019,41 @@ function buildPlotlyLayout() {
         yaxis.dtick = parseFloat(yStepInput);
     }
 
+    const axisAnnotations = [];
+    if (xLabel && xLabelXOffset !== 0) {
+        const xTickSpace = (tickDirection === 'outside' ? tickLength : 0) + Math.round(tickFontSize * 1.35) + 6;
+        axisAnnotations.push({
+            x: 0.5 + xLabelXOffset / 100,
+            y: 0,
+            xref: 'paper',
+            yref: 'paper',
+            xanchor: 'center',
+            yanchor: 'top',
+            yshift: -(xTickSpace + 14),
+            text: formattedXLabel,
+            showarrow: false,
+            font: { family: fontFamily, size: xLabelSize, color: '#000000' },
+            _isAxisTitle: true
+        });
+    }
+    if (yLabel && yLabelXOffset > baseYStandoff) {
+        const yTickSpace = (tickDirection === 'outside' ? tickLength : 0) + Math.round(tickFontSize * 2.3) + 6;
+        axisAnnotations.push({
+            x: 0,
+            y: 0.5,
+            xref: 'paper',
+            yref: 'paper',
+            textangle: -90,
+            xanchor: 'right',
+            yanchor: 'middle',
+            xshift: -yTickSpace + (yLabelXOffset - baseYStandoff),
+            text: formattedYLabel,
+            showarrow: false,
+            font: { family: fontFamily, size: yLabelSize, color: '#000000' },
+            _isAxisTitle: true
+        });
+    }
+
     const titleConfig = titleInsideMargin ? {
         text: formattedTitle,
         font: { family: fontFamily, size: titleSize, color: '#000000' },
@@ -1950,24 +2061,39 @@ function buildPlotlyLayout() {
         yref: 'paper',
         x: 0.5,
         xanchor: 'center',
-        y: 0.96,
+        y: Math.max(0.65, Math.min(0.995, 0.96 + titleYOffset * 0.003)),
         yanchor: 'top',
         pad: { t: 0, b: 0 }
+    } : (titleYOffset >= -20 ? {
+        text: formattedTitle,
+        font: { family: fontFamily, size: titleSize, color: '#000000' },
+        xref: 'paper',
+        yref: 'paper',
+        x: 0.5,
+        xanchor: 'center',
+        y: 1,
+        yanchor: 'bottom',
+        pad: { t: 0, b: 20 + titleYOffset }
     } : {
         text: formattedTitle,
         font: { family: fontFamily, size: titleSize, color: '#000000' },
-        pad: { b: 15 },
+        xref: 'paper',
+        yref: 'paper',
         x: 0.5,
-        xanchor: 'center'
-    };
+        xanchor: 'center',
+        y: Math.max(0.7, 1 + (titleYOffset + 20) * 0.003),
+        yanchor: 'bottom',
+        pad: { t: 0, b: 0 }
+    });
 
-    const topMargin = titleInsideMargin ? 35 : 70;
+    const topMargin = titleInsideMargin ? 35 : (70 + Math.max(0, titleYOffset));
 
     const layout = {
         font: { family: fontFamily, color: '#000000' },
         title: titleConfig,
         xaxis: xaxis,
         yaxis: yaxis,
+        ...(axisAnnotations.length ? { annotations: axisAnnotations } : {}),
         plot_bgcolor: '#ffffff',
         paper_bgcolor: '#ffffff',
         showlegend: showLegend,
@@ -1985,7 +2111,7 @@ function buildPlotlyLayout() {
             y: legendCoords.y,
             yanchor: legendCoords.yanchor
         },
-        margin: { l: 80, r: legendPos === 'or' ? 120 : 40, t: topMargin, b: 70 }
+        margin: { l: 80 + Math.max(0, -yLabelXOffset), r: legendPos === 'or' ? 120 : 40, t: topMargin, b: 70 }
     };
 
     return layout;
@@ -2040,6 +2166,9 @@ function exportPlot(format) {
         if (exportLayout.title && exportLayout.title.font) {
             exportLayout.title.font.size = Math.round(exportLayout.title.font.size * fontScale);
         }
+        if (exportLayout.title && exportLayout.title.pad && exportLayout.title.pad.b) {
+            exportLayout.title.pad.b = Math.round(exportLayout.title.pad.b * fontScale);
+        }
         if (exportLayout.xaxis && exportLayout.xaxis.title && exportLayout.xaxis.title.font) {
             exportLayout.xaxis.title.font.size = Math.round(exportLayout.xaxis.title.font.size * fontScale);
         }
@@ -2049,8 +2178,25 @@ function exportPlot(format) {
         if (exportLayout.yaxis && exportLayout.yaxis.title && exportLayout.yaxis.title.font) {
             exportLayout.yaxis.title.font.size = Math.round(exportLayout.yaxis.title.font.size * fontScale);
         }
+        if (exportLayout.yaxis && exportLayout.yaxis.title && typeof exportLayout.yaxis.title.standoff === 'number') {
+            exportLayout.yaxis.title.standoff = Math.round(exportLayout.yaxis.title.standoff * fontScale);
+        }
         if (exportLayout.yaxis && exportLayout.yaxis.tickfont) {
             exportLayout.yaxis.tickfont.size = Math.round(exportLayout.yaxis.tickfont.size * fontScale);
+        }
+        if (exportLayout.annotations && Array.isArray(exportLayout.annotations)) {
+            exportLayout.annotations.forEach(a => {
+                if (a.font && a.font.size) a.font.size = Math.round(a.font.size * fontScale);
+                if (a._isAxisTitle) {
+                    if (typeof a.yshift === 'number') a.yshift = Math.round(a.yshift * fontScale);
+                    if (typeof a.xshift === 'number') a.xshift = Math.round(a.xshift * fontScale);
+                }
+            });
+        }
+        if (exportLayout.margin) {
+            exportLayout.margin.l = Math.round(exportLayout.margin.l * fontScale);
+            exportLayout.margin.t = Math.round(exportLayout.margin.t * fontScale);
+            exportLayout.margin.b = Math.round(exportLayout.margin.b * fontScale);
         }
         if (exportLayout.legend && exportLayout.legend.font) {
             exportLayout.legend.font.size = Math.round(exportLayout.legend.font.size * fontScale);

@@ -962,6 +962,26 @@
                             <input type="text" id="yLabel" value="V&lt;sub&gt;OC&lt;/sub&gt; (V)">
                         </div>
                     </div>
+                    <div class="two-col" style="margin-top:2px;">
+                        <div class="form-group">
+                            <label>X-Axis Position</label>
+                            <div class="offset-row">
+                                <button type="button" class="nudge-btn" onclick="nudgeAxisOffset('xLabelXOffset', -2, '%', -50, 50)" title="Move X-axis label left">←</button>
+                                <span class="offset-display" id="xLabelXOffsetVal">0%</span>
+                                <button type="button" class="nudge-btn" onclick="nudgeAxisOffset('xLabelXOffset', 2, '%', -50, 50)" title="Move X-axis label right">→</button>
+                                <input type="hidden" id="xLabelXOffset" value="0">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label>Y-Axis Position</label>
+                            <div class="offset-row">
+                                <button type="button" class="nudge-btn" onclick="nudgeAxisOffset('yLabelXOffset', -2, 'px', -60, 40)" title="Move Y-axis label left">←</button>
+                                <span class="offset-display" id="yLabelXOffsetVal">0px</span>
+                                <button type="button" class="nudge-btn" onclick="nudgeAxisOffset('yLabelXOffset', 2, 'px', -60, 40)" title="Move Y-axis label right">→</button>
+                                <input type="hidden" id="yLabelXOffset" value="0">
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -2216,6 +2236,16 @@ function toggleTicksOptions() {
     updatePlot();
 }
 
+function nudgeAxisOffset(id, delta, unit, minVal, maxVal) {
+    const el  = document.getElementById(id);
+    const lbl = document.getElementById(id + 'Val');
+    if (!el || !lbl) return;
+    const v = Math.min(maxVal, Math.max(minVal, parseInt(el.value || 0) + delta));
+    el.value = v;
+    lbl.textContent = (v > 0 ? '+' : '') + v + unit;
+    updatePlot();
+}
+
 /* ─── Nudge annotation offset (separate for freq/vpp) ──────── */function nudgeOffset(id, delta) {
     const el  = document.getElementById(id);
     const lbl = document.getElementById(id + 'Val');
@@ -2451,19 +2481,25 @@ function buildPlotLayout(theme) {
     const defaultPeakFmt = (currentPlotMode === 'current') ? 'Ipp = {v} μA' : 'Vpp = {v} V';
     const vppFormat   = vppFormatInp ? vppFormatInp.value.trim() : defaultPeakFmt;
 
-    const xLabelRaw   = (document.getElementById('xLabel').value || '').trim();
-    const yLabelRaw   = (document.getElementById('yLabel').value || '').trim();
+    const xLabelRaw     = (document.getElementById('xLabel').value || '').trim();
+    const yLabelRaw     = (document.getElementById('yLabel').value || '').trim();
+    const xLabelXOffset = parseInt(document.getElementById('xLabelXOffset')?.value || 0);
+    const yLabelXOffset = parseInt(document.getElementById('yLabelXOffset')?.value || 0);
+    const baseYStandoff = 10;
+
+    const xTitleFormatted = boldScale ? `<b>${xLabelRaw}</b>` : xLabelRaw;
+    const yTitleFormatted = boldScale ? `<b>${yLabelRaw}</b>` : yLabelRaw;
 
     const xTitleConfig = xLabelRaw ? {
-        text: boldScale ? `<b>${xLabelRaw}</b>` : xLabelRaw,
+        text: xLabelXOffset === 0 ? xTitleFormatted : ' ',
         font: { size: axisSize, family: 'Times New Roman, serif', color: tc, weight: scaleWeight },
         standoff: 10
     } : undefined;
 
     const yTitleConfig = yLabelRaw ? {
-        text: boldScale ? `<b>${yLabelRaw}</b>` : yLabelRaw,
+        text: yLabelXOffset <= baseYStandoff ? yTitleFormatted : ' ',
         font: { size: axisSize, family: 'Times New Roman, serif', color: tc, weight: scaleWeight },
-        standoff: 10
+        standoff: Math.max(0, baseYStandoff - yLabelXOffset)
     } : undefined;
 
     const yRange      = yMaxVal - yMinVal;
@@ -2517,6 +2553,41 @@ function buildPlotLayout(theme) {
             });
         }
     });
+
+    // Custom horizontal axis title positioning when offset != 0
+    if (xLabelRaw && xLabelXOffset !== 0) {
+        const xTickSpace = (enableTicks && tickDirection === 'outside' ? tickLenVal : 0) + (showTickLabels ? Math.round(tickFontSize * 1.35) + 6 : 0);
+        annotations.push({
+            x: 0.5 + xLabelXOffset / 100,
+            y: 0,
+            xref: 'paper',
+            yref: 'paper',
+            xanchor: 'center',
+            yanchor: 'top',
+            yshift: -(xTickSpace + 10),
+            text: xTitleFormatted,
+            showarrow: false,
+            font: { size: axisSize, family: 'Times New Roman, serif', color: tc, weight: scaleWeight },
+            _isAxisTitle: true
+        });
+    }
+    if (yLabelRaw && yLabelXOffset > baseYStandoff) {
+        const yTickSpace = (enableTicks && tickDirection === 'outside' ? tickLenVal : 0) + (showTickLabels ? Math.round(tickFontSize * 2.3) + 6 : 0);
+        annotations.push({
+            x: 0,
+            y: 0.5,
+            xref: 'paper',
+            yref: 'paper',
+            textangle: -90,
+            xanchor: 'right',
+            yanchor: 'middle',
+            xshift: -yTickSpace + (yLabelXOffset - baseYStandoff),
+            text: yTitleFormatted,
+            showarrow: false,
+            font: { size: axisSize, family: 'Times New Roman, serif', color: tc, weight: scaleWeight },
+            _isAxisTitle: true
+        });
+    }
 
     /* ── Legend configuration ──────────────────────────────── */
     let legendConfig = undefined;
@@ -2612,7 +2683,7 @@ function buildPlotLayout(theme) {
         },
         plot_bgcolor:  bg,
         paper_bgcolor: bg,
-        margin: { l: yTitleConfig ? 80 : 50, r: 30, t: topMargin, b: xTitleConfig ? 70 : 40, pad: 4 },
+        margin: { l: (yTitleConfig ? 80 : 50) + Math.max(0, -yLabelXOffset), r: 30, t: topMargin, b: xTitleConfig ? 70 : 40, pad: 4 },
         annotations,
         height: 540,
         showlegend: Boolean(enableLegend && validLegendItems.length > 0),
@@ -3084,6 +3155,10 @@ function exportFormat(fmt) {
         if (lightLayout.annotations && Array.isArray(lightLayout.annotations)) {
             lightLayout.annotations.forEach(a => {
                 if (a.font && a.font.size) a.font.size = Math.round(a.font.size * fontScale);
+                if (a._isAxisTitle) {
+                    if (typeof a.yshift === 'number') a.yshift = Math.round(a.yshift * fontScale);
+                    if (typeof a.xshift === 'number') a.xshift = Math.round(a.xshift * fontScale);
+                }
             });
         }
         if (lightLayout.legend && lightLayout.legend.font) {
